@@ -69,7 +69,17 @@
   ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
   li.task{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;
     display:flex;gap:10px;align-items:flex-start}
-  li.task.done{background:#fbfcfb}
+  li.task.done{background:#f1f7f2;border-color:#dde9e0}
+  li.task.done .meta,li.task.done .note{opacity:.85}
+  .site-chip{font-size:12.5px;border-radius:999px;background:#f7f4ee;border:1px solid #e8e1d5;color:#6b5f4d;
+    padding:3px 10px;line-height:1.5}
+  button.site-chip{cursor:pointer;font-family:inherit}
+  .site-edit{width:auto;min-width:120px;font-size:13px;padding:4px 8px;border-radius:999px}
+  .filter{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .filter[hidden]{display:none}
+  .filter label{font-size:13px;color:var(--muted);white-space:nowrap}
+  .filter select{flex:1;padding:8px 10px;font-size:14px;border-radius:10px}
+  .add-form .full{margin-top:8px}
   .tick{flex:0 0 30px;width:30px;height:30px;margin-top:1px;border-radius:50%;border:2px solid #c9c6c2;background:#fff;
     color:transparent;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
   li.task.done .tick{background:var(--done);border-color:var(--done);color:#fff}
@@ -161,6 +171,10 @@
       <div id="counts">…</div>
       <button type="button" class="link" id="backToday" hidden>الأسبوع الحالي</button>
     </div>
+    <div class="filter" id="filterRow" hidden>
+      <label for="siteFilter">الموقع</label>
+      <select id="siteFilter" aria-label="فلتر الموقع"></select>
+    </div>
   </header>
 
   <div class="add">
@@ -169,8 +183,10 @@
       <input type="text" id="newTask" placeholder="اكتب المهمة" maxlength="200" autocomplete="off">
       <div class="row">
         <select id="newOwner" aria-label="المسؤول"></select>
-        <input type="text" id="newNote" placeholder="ملاحظة (اختياري)" maxlength="200" autocomplete="off">
+        <input type="text" id="newSite" placeholder="الموقع" maxlength="60" autocomplete="off" list="siteList" aria-label="الموقع">
       </div>
+      <input type="text" id="newNote" class="full" placeholder="ملاحظة (اختياري)" maxlength="200" autocomplete="off">
+      <datalist id="siteList"></datalist>
       <div class="add-actions">
         <button type="button" class="primary" id="addSave">إضافة</button>
         <button type="button" id="addCancel">إلغاء</button>
@@ -229,9 +245,9 @@ Rpc.prototype.getData = function (pass, week) {
   var q = new URLSearchParams(); q.set('pass', pass || ''); q.set('week', week || '');
   this._call('getData', q);
 };
-Rpc.prototype.addTask = function (pass, week, task, owner, note) {
+Rpc.prototype.addTask = function (pass, week, task, owner, site, note) {
   var q = new URLSearchParams(); q.set('pass', pass || ''); q.set('week', week || '');
-  q.set('task', task || ''); q.set('owner', owner || ''); q.set('note', note || '');
+  q.set('task', task || ''); q.set('owner', owner || ''); q.set('site', site || ''); q.set('note', note || '');
   this._call('addTask', q);
 };
 Rpc.prototype.updateTask = function (pass, row, fields) {
@@ -239,6 +255,7 @@ Rpc.prototype.updateTask = function (pass, row, fields) {
   fields = fields || {};
   if (fields.task !== undefined) q.set('task', fields.task);
   if (fields.owner !== undefined) q.set('owner', fields.owner);
+  if (fields.site !== undefined) q.set('site', fields.site);
   if (fields.done !== undefined) q.set('done', fields.done ? '1' : '0');
   if (fields.note !== undefined) q.set('note', fields.note);
   this._call('updateTask', q);
@@ -270,7 +287,7 @@ if ('serviceWorker' in navigator) {
     pass: '', person: '', admin: false,
     weekStart: '', currentWeekStart: '', firstWeek: '', lastWeek: '',
     label: '', nextLabel: '', isCurrent: true,
-    prevKey: '', nextKey: '', people: [], tasks: [],
+    prevKey: '', nextKey: '', people: [], sites: [], filter: '', tasks: [],
     counts: { total: 0, done: 0 }, busy: 0
   };
 
@@ -392,6 +409,7 @@ if ('serviceWorker' in navigator) {
     state.nextLabel = d.nextLabel;
     state.isCurrent = d.isCurrent;
     state.people = d.people || [];
+    state.sites = d.sites || [];
     state.tasks = d.tasks || [];
     state.counts = d.counts || { total: 0, done: 0 };
     renderAll();
@@ -403,14 +421,65 @@ if ('serviceWorker' in navigator) {
     $('next').disabled = !state.nextKey;
     $('backToday').hidden = state.isCurrent;
     $('rollTarget').textContent = state.nextLabel;
-    renderCounts();
+    renderFilter();
     renderList();
     fillOwners($('newOwner'), '');
+    fillSites();
+  }
+
+  /* ---------- فلتر الموقع ---------- */
+  function renderFilter() {
+    var sel = $('siteFilter');
+    var sites = state.sites.slice();
+    if (state.filter && sites.indexOf(state.filter) < 0) sites.push(state.filter);
+    sel.innerHTML = '';
+    var all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'كل المواقع';
+    sel.appendChild(all);
+    for (var i = 0; i < sites.length; i++) {
+      var o = document.createElement('option');
+      o.value = sites[i];
+      o.textContent = sites[i];
+      sel.appendChild(o);
+    }
+    sel.value = state.filter || '';
+    $('filterRow').hidden = !(state.sites.length || state.filter);
+  }
+
+  function fillSites() {
+    var dl = $('siteList');
+    dl.innerHTML = '';
+    for (var i = 0; i < state.sites.length; i++) {
+      var o = document.createElement('option');
+      o.value = state.sites[i];
+      dl.appendChild(o);
+    }
+  }
+
+  function noteSite(name) {
+    if (name && state.sites.indexOf(name) < 0) {
+      state.sites.push(name);
+      state.sites.sort();
+    }
+  }
+
+  function visibleTasks() {
+    var f = state.filter, out = [];
+    for (var i = 0; i < state.tasks.length; i++) {
+      if (!f || state.tasks[i].site === f) out.push(state.tasks[i]);
+    }
+    return out;
   }
 
   function renderCounts() {
     var c = state.counts, txt;
-    if (!c.total) txt = 'مفيش مهام في الأسبوع ده';
+    if (state.filter) {
+      var shown = visibleTasks(), d = 0;
+      for (var i = 0; i < shown.length; i++) if (shown[i].done) d++;
+      c = { total: shown.length, done: d };
+    }
+    if (!c.total) txt = state.filter ? 'مفيش مهام في الموقع ده' : 'مفيش مهام في الأسبوع ده';
     else if (c.done === c.total) txt = 'خلصت كل المهام (' + c.total + ')';
     else txt = 'خلصت ' + c.done + ' من ' + c.total;
     $('counts').textContent = txt;
@@ -433,8 +502,11 @@ if ('serviceWorker' in navigator) {
   function renderList() {
     var list = $('list');
     list.innerHTML = '';
-    $('empty').hidden = state.tasks.length > 0;
-    for (var i = 0; i < state.tasks.length; i++) list.appendChild(taskNode(state.tasks[i]));
+    var shown = visibleTasks();
+    $('empty').hidden = shown.length > 0;
+    $('empty').textContent = state.filter ? 'مفيش مهام في الموقع ده' : 'مفيش مهام في الأسبوع ده';
+    for (var i = 0; i < shown.length; i++) list.appendChild(taskNode(shown[i]));
+    renderCounts();
   }
 
   function taskNode(t) {
@@ -463,6 +535,15 @@ if ('serviceWorker' in navigator) {
 
     var meta = document.createElement('div');
     meta.className = 'meta';
+
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'site-chip';
+    chip.textContent = t.site || '+ موقع';
+    chip.title = t.site ? 'اضغط لتغيير الموقع' : 'حدّد الموقع';
+    chip.addEventListener('click', function () { editSite(t, chip); });
+    meta.appendChild(chip);
+
     if (state.admin) {
       var owner = document.createElement('select');
       owner.className = 'owner';
@@ -585,6 +666,56 @@ if ('serviceWorker' in navigator) {
       .updateTask(state.pass, t.row, { owner: val });
   }
 
+  /* ---------- تعديل الموقع ---------- */
+  function editSite(t, chip) {
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'site-edit';
+    input.value = t.site || '';
+    input.maxLength = 60;
+    input.setAttribute('list', 'siteList');
+    input.setAttribute('aria-label', 'الموقع');
+    var finished = false;
+
+    function restore() {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'site-chip';
+      b.textContent = t.site || '+ موقع';
+      b.title = t.site ? 'اضغط لتغيير الموقع' : 'حدّد الموقع';
+      b.addEventListener('click', function () { editSite(t, b); });
+      if (input.parentNode) input.parentNode.replaceChild(b, input);
+    }
+
+    function commit() {
+      if (finished) return;
+      var val = input.value.replace(/\s+/g, ' ').trim();
+      if (val === (t.site || '')) { finished = true; restore(); return; }
+      finished = true;
+      busy(true);
+      google.script.run
+        .withSuccessHandler(function (res) {
+          busy(false);
+          if (res.task && res.task.site) noteSite(res.task.site);
+          applyRow(res.task, res.counts);
+          renderFilter();
+          fillSites();
+          toast('الموقع اتحفظ');
+        })
+        .withFailureHandler(function (e) { busy(false); fail(e); restore(); })
+        .updateTask(state.pass, t.row, { site: val });
+    }
+
+    chip.parentNode.replaceChild(input, chip);
+    input.focus();
+    input.select();
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { finished = true; restore(); }
+    });
+  }
+
   /* ---------- حفظ الملاحظة ---------- */
   function saveNote(t, input) {
     var val = input.value.replace(/\s+/g, ' ').trim();
@@ -618,12 +749,14 @@ if ('serviceWorker' in navigator) {
     $('addToggle').hidden = false;
     $('newTask').value = '';
     $('newNote').value = '';
+    $('newSite').value = '';
   }
 
   function submitAdd() {
     var text = $('newTask').value.replace(/\s+/g, ' ').trim();
     if (!text) { $('newTask').focus(); return; }
     var owner = state.admin ? $('newOwner').value : state.person;
+    var site = $('newSite').value.replace(/\s+/g, ' ').trim();
     var note = $('newNote').value.replace(/\s+/g, ' ').trim();
     $('addSave').disabled = true;
     busy(true);
@@ -633,12 +766,16 @@ if ('serviceWorker' in navigator) {
         $('addSave').disabled = false;
         $('newTask').value = '';
         $('newNote').value = '';
+        $('newSite').value = '';
+        if (res.task && res.task.site) noteSite(res.task.site);
         applyRow(res.task, res.counts);
+        renderFilter();
+        fillSites();
         $('newTask').focus();
         toast('اتضافت');
       })
       .withFailureHandler(function (e) { $('addSave').disabled = false; fail(e); })
-      .addTask(state.pass, state.weekStart, text, owner, note);
+      .addTask(state.pass, state.weekStart, text, owner, site, note);
   }
 
   /* ---------- نافذة تأكيد ---------- */
@@ -670,8 +807,7 @@ if ('serviceWorker' in navigator) {
             if (state.tasks[i].row === t.row) { state.tasks.splice(i, 1); break; }
           }
           state.counts = res.counts || state.counts;
-          $('empty').hidden = state.tasks.length > 0;
-          renderCounts();
+          renderList();
           toast('اتشالت');
         })
         .withFailureHandler(fail)
@@ -710,6 +846,10 @@ if ('serviceWorker' in navigator) {
   });
   $('newNote').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); submitAdd(); }
+  });
+  $('siteFilter').addEventListener('change', function () {
+    state.filter = $('siteFilter').value || '';
+    renderList();
   });
   $('rollover').addEventListener('click', askRollover);
   $('dlgOk').addEventListener('click', function () {
