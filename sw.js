@@ -1,5 +1,5 @@
 /* مهام الأسبوع - service worker */
-var CACHE = 'cav-tasks-v3';
+var CACHE = 'cav-tasks-v4';
 var ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
