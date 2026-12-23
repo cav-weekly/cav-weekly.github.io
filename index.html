@@ -210,6 +210,7 @@ Rpc.prototype._call = function (action, q) {
   var self = this;
   q.set('api', '1');
   q.set('action', action);
+  q.set('_t', String(Date.now()));
   fetch(API_URL + '?' + q.toString(), { method: 'GET', cache: 'no-store' })
     .then(function (r) { return r.text(); })
     .then(function (t) {
