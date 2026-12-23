@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>install test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+</head>
+<body>
+<div id="r">pending</div>
+<div id="sw">sw-pending</div>
+<script>
+var fired = false;
+window.addEventListener('beforeinstallprompt', function (e) { fired = true; e.preventDefault(); document.getElementById('r').textContent = 'BIP:yes'; });
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(function (reg) {
+    setTimeout(function () { document.getElementById('sw').textContent = 'SW:' + (reg.active ? 'active' : 'inactive') + ':scope=' + reg.scope; }, 2000);
+  });
+}
+setTimeout(function () { if (!fired) document.getElementById('r').textContent = 'BIP:no'; }, 8000);
+</script>
+</body>
+</html>
