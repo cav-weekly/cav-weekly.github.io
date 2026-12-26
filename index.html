@@ -431,7 +431,7 @@ if ('serviceWorker' in navigator) {
     weekStart: '', currentWeekStart: '', firstWeek: '', lastWeek: '',
     label: '', nextLabel: '', isCurrent: true,
     prevKey: '', nextKey: '', people: [], sites: [], filter: '', tasks: [], newRows: {}, log: [], seen: 0,
-    counts: { total: 0, done: 0 }, subs: [], vapid: null, busy: 0
+    counts: { total: 0, done: 0 }, subs: [], vapid: null, pushReady: true, busy: 0
   };
 
   function $(id) { return document.getElementById(id); }
@@ -569,6 +569,7 @@ if ('serviceWorker' in navigator) {
     state.counts = d.counts || { total: 0, done: 0 };
     state.subs = d.subs || [];
     state.vapid = d.vapid || null;
+    state.pushReady = d.pushReady !== false;
     renderAll();
   }
 
@@ -1110,6 +1111,12 @@ if ('serviceWorker' in navigator) {
           });
       });
       actions.appendChild(btn);
+    }
+    if (!state.pushReady) {
+      var warn = document.createElement('div');
+      warn.className = 'push-hint';
+      warn.textContent = 'ملحوظة: الإرسال محتاج موافقة أخيرة من صاحب حساب جوجل على صلاحية إرسال الطلبات. لحد ما يوافق، الإشعارات مش هتوصل.';
+      body.appendChild(warn);
     }
     if (state.subs && state.subs.length) {
       var cnt = document.createElement('div');
